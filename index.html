@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>活動地圖</title>
+
+<style>
+
+body{
+font-family:Arial;
+background:#f4f4f4;
+margin:20px;
+}
+
+.wrapper{
+display:flex;
+align-items:flex-start;
+gap:25px;
+}
+
+.left{
+min-width:180px;
+}
+
+/* 地圖 */
+
+#grid{
+display:grid;
+grid-template-columns:repeat(10,60px);
+gap:2px;
+}
+
+.cell,.headerCell{
+width:60px;
+height:60px;
+display:flex;
+align-items:center;
+justify-content:center;
+font-weight:bold;
+}
+
+.cell{
+border:1px solid black;
+cursor:pointer;
+font-size:18px;
+}
+
+.headerCell{
+background:#e5e5e5;
+}
+
+/* 顏色 */
+
+.palette button{
+width:30px;
+height:30px;
+border:none;
+margin:3px;
+cursor:pointer;
+}
+
+/* 已觸發特殊格 */
+
+.triggered{
+font-size:14px;
+font-weight:bold;
+text-align:center;
+line-height:1.2;
+}
+
+/* 統計 */
+
+#stats{
+background:white;
+padding:15px;
+border-radius:8px;
+min-width:160px;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="wrapper">
+
+<div class="left">
+
+<h3>活動地圖</h3>
+
+<h4>🎨 顏色選單</h4>
+<div class="palette" id="palette"></div>
+<button id="eraseBtn">❌ 取消顏色模式</button>
+
+<h4>🔢 標記隊伍基地</h4>
+
+<select id="numberSelect">
+<option value="">無</option>
+<option value="一">一</option>
+<option value="二">二</option>
+<option value="三">三</option>
+<option value="四">四</option>
+<option value="五">五</option>
+<option value="六">六</option>
+<option value="七">七</option>
+<option value="八">八</option>
+</select>
+
+<br><br>
+
+<button id="eraseBaseBtn">❌ 取消標記基地</button>
+
+<h4>⭐ 特殊格管理</h4>
+
+<button id="markSpecialBtn">⭐ 標記已觸發特殊格</button>
+
+<br><br>
+
+<button onclick="resetMap()">🗑 清空地圖</button>
+
+</div>
+
+<div id="grid"></div>
+
+<div id="stats"></div>
+
+</div>
+
+<script>
+
+/* 顏色 */
+
+const colors=[
+"#ff4d4d",
+"#ff944d",
+"#ffd11a",
+"#66ff66",
+"#4da6ff",
+"#d8b4fe",
+"#ffb6c1",
+"#B87333"
+];
+
+/* 固定地圖 */
+
+const mapTypes=[
+
+"question","question","special","question","question","question","special","question","question",
+"question","special","question","question","question","special","question","question","question",
+"question","question","question","special","question","question","question","special","question",
+"special","question","question","question","question","special","question","question","question",
+"question","question","special","question","special","question","question","special","question",
+"special","question","question","question","question","question","question","question","special",
+"question","special","question","question","special","question","special","question","question",
+"question","question","question","special","question","question","question","question","special",
+"question","question","special","question","question","question","question","special","question"
+
+];
+
+let currentColor=colors[0];
+
+let eraseMode=false;
+let eraseBaseMode=false;
+let triggerMode=false;
+
+/* 顏色選單 */
+
+function initPalette(){
+
+const palette=document.getElementById("palette");
+
+colors.forEach(color=>{
+
+const btn=document.createElement("button");
+
+btn.style.background=color;
+
+btn.onclick=()=>{
+eraseMode=false;
+eraseBaseMode=false;
+triggerMode=false;
+currentColor=color;
+};
+
+palette.appendChild(btn);
+
+});
+
+}
+
+/* 建立地圖 */
+
+function createGrid(){
+
+const grid=document.getElementById("grid");
+
+let index=0;
+
+for(let r=0;r<=9;r++){
+
+for(let c=0;c<=9;c++){
+
+const cell=document.createElement("div");
+
+if(r===0 && c===0){
+cell.className="headerCell";
+grid.appendChild(cell);
+continue;
+}
+
+if(r===0){
+cell.className="headerCell";
+cell.textContent=c;
+grid.appendChild(cell);
+continue;
+}
+
+if(c===0){
+cell.className="headerCell";
+cell.textContent=String.fromCharCode(64+r);
+grid.appendChild(cell);
+continue;
+}
+
+cell.className="cell";
+
+cell.dataset.type=mapTypes[index];
+cell.dataset.color="";
+cell.dataset.number="";
+cell.dataset.triggered="false";
+
+/* 點擊 */
+
+cell.onclick=()=>{
+
+if(triggerMode){
+
+if(cell.dataset.triggered==="true"){
+
+cell.dataset.triggered="false";
+cell.classList.remove("triggered");
+cell.innerHTML=cell.dataset.number||"";
+
+}else{
+
+cell.dataset.triggered="true";
+cell.classList.add("triggered");
+cell.innerHTML="已觸發⭐";
+
+}
+
+saveMap();
+updateStats();
+return;
+
+}
+
+if(eraseMode){
+
+cell.style.background="";
+cell.dataset.color="";
+
+}
+
+else if(eraseBaseMode){
+
+cell.textContent="";
+cell.dataset.number="";
+
+}
+
+else{
+
+cell.style.background=currentColor;
+cell.dataset.color=currentColor;
+
+}
+
+saveMap();
+updateStats();
+
+};
+
+/* 右鍵基地 */
+
+cell.oncontextmenu=(e)=>{
+
+e.preventDefault();
+
+if(!eraseBaseMode){
+
+const num=document.getElementById("numberSelect").value;
+
+cell.textContent=num;
+cell.dataset.number=num;
+
+saveMap();
+
+}
+
+};
+
+/* 雙擊看格子類型 */
+
+cell.ondblclick=()=>{
+
+alert(cell.dataset.type==="special"?"⭐ 特殊格":"❓ 問題格");
+
+};
+
+grid.appendChild(cell);
+
+index++;
+
+}
+
+}
+
+loadMap();
+updateStats();
+
+}
+
+/* 統計 */
+
+function updateStats(){
+
+let count={};
+
+colors.forEach(c=>count[c]=0);
+
+let triggered=0;
+
+document.querySelectorAll(".cell").forEach(cell=>{
+
+if(cell.dataset.color){
+count[cell.dataset.color]++;
+}
+
+if(cell.dataset.triggered==="true"){
+triggered++;
+}
+
+});
+
+const stats=document.getElementById("stats");
+
+stats.innerHTML="<h4>顏色占領統計</h4>";
+
+colors.forEach(color=>{
+
+const div=document.createElement("div");
+
+div.innerHTML=
+`<span style="display:inline-block;width:15px;height:15px;background:${color};margin-right:5px;"></span>${count[color]} 格`;
+
+stats.appendChild(div);
+
+});
+
+stats.innerHTML+=`<hr><b>特殊格進度</b><br>已觸發：${triggered} / 20`;
+
+}
+
+/* 儲存 */
+
+function saveMap(){
+
+const data=[];
+
+document.querySelectorAll(".cell").forEach(cell=>{
+
+data.push({
+color:cell.dataset.color,
+number:cell.dataset.number,
+triggered:cell.dataset.triggered
+});
+
+});
+
+localStorage.setItem("mapSave",JSON.stringify(data));
+
+}
+
+/* 讀取 */
+
+function loadMap(){
+
+const data=JSON.parse(localStorage.getItem("mapSave"));
+
+if(!data)return;
+
+const cells=document.querySelectorAll(".cell");
+
+cells.forEach((cell,i)=>{
+
+const d=data[i];
+
+if(!d)return;
+
+if(d.color){
+
+cell.style.background=d.color;
+cell.dataset.color=d.color;
+
+}
+
+if(d.number){
+
+cell.textContent=d.number;
+cell.dataset.number=d.number;
+
+}
+
+if(d.triggered==="true"){
+
+cell.dataset.triggered="true";
+cell.classList.add("triggered");
+cell.innerHTML="已觸發⭐";
+
+}
+
+});
+
+}
+
+/* 清空 */
+
+function resetMap(){
+
+if(confirm("確定要清空地圖嗎？")){
+
+localStorage.removeItem("mapSave");
+location.reload();
+
+}
+
+}
+
+/* 按鈕 */
+
+document.getElementById("eraseBtn").onclick=()=>{
+eraseMode=true;
+eraseBaseMode=false;
+triggerMode=false;
+};
+
+document.getElementById("eraseBaseBtn").onclick=()=>{
+eraseBaseMode=true;
+eraseMode=false;
+triggerMode=false;
+};
+
+document.getElementById("markSpecialBtn").onclick=()=>{
+triggerMode=true;
+eraseMode=false;
+eraseBaseMode=false;
+};
+
+/* 初始化 */
+
+initPalette();
+createGrid();
+
+</script>
+
+</body>
+</html>
